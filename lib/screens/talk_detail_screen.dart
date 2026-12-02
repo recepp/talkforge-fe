@@ -2219,8 +2219,6 @@ class _TalkDetailScreenState extends State<TalkDetailScreen> {
   }
 
   Widget _buildFailedStateView(String lang, AppColors c) {
-    final rawError = (_selectedNode?['error_message'] as String? ?? '').trim();
-
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
@@ -2263,26 +2261,6 @@ class _TalkDetailScreenState extends State<TalkDetailScreen> {
                   height: 1.5,
                 ),
               ),
-              if (rawError.isNotEmpty) ...[
-                const SizedBox(height: 14),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppColors.failed.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: AppColors.failed.withValues(alpha: 0.25)),
-                  ),
-                  child: SelectableText(
-                    rawError,
-                    style: GoogleFonts.schibstedGrotesk(
-                      color: c.tx2,
-                      fontSize: 12,
-                      height: 1.45,
-                    ),
-                  ),
-                ),
-              ],
               const SizedBox(height: 18),
               OutlinedButton.icon(
                 onPressed: _isRetrying ? null : _retrySelectedNode,
