@@ -71,6 +71,7 @@ class _TalkDetailScreenState extends State<TalkDetailScreen> {
 
   bool _isReloading = false;
   bool _isSubmitting = false;
+  bool _isRetrying = false;
   bool _viewDiff = false;
   bool _isVersionHistoryExpanded = false;
   String _errorMessage = '';
@@ -1878,7 +1879,19 @@ class _TalkDetailScreenState extends State<TalkDetailScreen> {
                                                   style: GoogleFonts.schibstedGrotesk(fontSize: 9.5, fontWeight: FontWeight.w700, color: Colors.white),
                                                 ),
                                               ),
-                                            if (isLatest)
+                                            if (node['status'] == 'failed')
+                                              Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                                decoration: BoxDecoration(
+                                                  color: AppColors.failed,
+                                                  borderRadius: BorderRadius.circular(12),
+                                                ),
+                                                child: Text(
+                                                  AppTranslations.tr('status_failed', lang),
+                                                  style: GoogleFonts.schibstedGrotesk(fontSize: 9.5, fontWeight: FontWeight.w700, color: Colors.white),
+                                                ),
+                                              ),
+                                            if (isLatest && node['status'] != 'failed')
                                               Container(
                                                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                                                 decoration: BoxDecoration(
@@ -2067,7 +2080,19 @@ class _TalkDetailScreenState extends State<TalkDetailScreen> {
                                         style: GoogleFonts.schibstedGrotesk(fontSize: 9.5, fontWeight: FontWeight.w700, color: Colors.white),
                                       ),
                                     ),
-                                  if (isLatest)
+                                  if (node['status'] == 'failed')
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.failed,
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Text(
+                                        AppTranslations.tr('status_failed', lang),
+                                        style: GoogleFonts.schibstedGrotesk(fontSize: 9.5, fontWeight: FontWeight.w700, color: Colors.white),
+                                      ),
+                                    ),
+                                  if (isLatest && node['status'] != 'failed')
                                     Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                                       decoration: BoxDecoration(
@@ -2125,6 +2150,164 @@ class _TalkDetailScreenState extends State<TalkDetailScreen> {
           );
         }),
       ],
+    );
+  }
+
+  Future<void> _retrySelectedNode() async {
+    final node = _selectedNode;
+    if (node == null || _isRetrying) return;
+
+    setState(() {
+      _isRetrying = true;
+      _errorMessage = '';
+    });
+
+    try {
+      final parentId = (node['parent_id'] as num?)?.toInt();
+      final mode = (node['mode'] as String?) ?? (parentId == null ? 'new' : 'update');
+
+      if (parentId == null || mode == 'new') {
+        final newRequest = await ApiService.createTalkRequest(
+          mode: 'new',
+          language: node['language'] as String?,
+          place: node['place'] as String?,
+          topic: node['topic'] as String?,
+          speechType: node['speech_type'] as String?,
+          customSpeechType: node['custom_speech_type'] as String?,
+          duration: (node['duration'] as num?)?.toInt(),
+          roomId: (node['room_id'] as num?)?.toInt(),
+        );
+        if (mounted) {
+          setState(() {
+            _talkTree = newRequest;
+            _selectedNode = newRequest;
+          });
+          _loadDraftOrOriginal(newRequest);
+          _checkAndManagePolling();
+        }
+      } else {
+        final newRequest = await ApiService.createTalkRequest(
+          mode: mode,
+          parentId: parentId,
+          instruction: node['instruction'] as String?,
+          selectedText: node['selected_text'] as String?,
+        );
+        if (mounted) {
+          _selectNode(newRequest);
+          await _reloadData();
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        final lang = Provider.of<AuthProvider>(context, listen: false).language;
+        ScaffoldMessenger.of(context).clearSnackBars();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('${AppTranslations.tr('error', lang)}: ${e.toString().replaceAll('Exception: ', '')}'),
+            backgroundColor: AppColors.failed,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isRetrying = false;
+        });
+      }
+    }
+  }
+
+  Widget _buildFailedStateView(String lang, AppColors c) {
+    final rawError = (_selectedNode?['error_message'] as String? ?? '').trim();
+
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 12),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: AppColors.failed.withValues(alpha: 0.12),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: AppColors.failed.withValues(alpha: 0.35)),
+                ),
+                child: const Icon(
+                  Icons.error_outline_rounded,
+                  color: AppColors.failed,
+                  size: 26,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                AppTranslations.tr('talk_generation_failed', lang),
+                textAlign: TextAlign.center,
+                style: GoogleFonts.schibstedGrotesk(
+                  color: c.tx,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                AppTranslations.tr('talk_generation_failed_desc', lang),
+                textAlign: TextAlign.center,
+                style: GoogleFonts.schibstedGrotesk(
+                  color: c.tx3,
+                  fontSize: 13,
+                  height: 1.5,
+                ),
+              ),
+              if (rawError.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.failed.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AppColors.failed.withValues(alpha: 0.25)),
+                  ),
+                  child: SelectableText(
+                    rawError,
+                    style: GoogleFonts.schibstedGrotesk(
+                      color: c.tx2,
+                      fontSize: 12,
+                      height: 1.45,
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 18),
+              OutlinedButton.icon(
+                onPressed: _isRetrying ? null : _retrySelectedNode,
+                icon: _isRetrying
+                    ? SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: c.tx2),
+                      )
+                    : const Icon(Icons.refresh_rounded, size: 16),
+                label: Text(
+                  AppTranslations.tr('retry', lang),
+                  style: GoogleFonts.schibstedGrotesk(fontSize: 13, fontWeight: FontWeight.w600),
+                ),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: c.tx,
+                  side: BorderSide(color: c.bord),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -2257,7 +2440,11 @@ class _TalkDetailScreenState extends State<TalkDetailScreen> {
             decoration: BoxDecoration(
               color: c.surf,
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: c.bordSoft),
+              border: Border.all(
+                color: _selectedNode!['status'] == 'failed'
+                    ? AppColors.failed.withValues(alpha: 0.45)
+                    : c.bordSoft,
+              ),
             ),
             child: (_selectedNode!['status'] == 'pending' || _selectedNode!['status'] == 'processing')
                 ? Center(
@@ -2273,7 +2460,9 @@ class _TalkDetailScreenState extends State<TalkDetailScreen> {
                       ],
                     ),
                   )
-                : _isPartialSubmitting
+                : _selectedNode!['status'] == 'failed'
+                    ? _buildFailedStateView(lang, c)
+                    : _isPartialSubmitting
                     ? Center(
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
